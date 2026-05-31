@@ -36,3 +36,6 @@ backend/tsconfig.tsbuildinfo
 # Environment files
 .env
 .env.local
+
+# Docker
+.docker/

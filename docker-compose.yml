@@ -1,0 +1,44 @@
+version: "3.8"
+
+services:
+  searxng:
+    image: ghcr.io/searxng/searxng:latest
+    container_name: searxng
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - searxng-config:/etc/searxng
+      - searxng-cache:/var/cache/searxng
+    environment:
+      - SEARXNG_SECRET=${SEARXNG_SECRET:-$(openssl rand -hex 32)}
+    networks:
+      - app-net
+
+  deciderai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deciderai
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    depends_on:
+      - searxng
+    environment:
+      - NODE_ENV=production
+      - SEARXNG_URL=http://searxng:8080
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+    volumes:
+      - deciderai-data:/app/data
+    networks:
+      - app-net
+
+volumes:
+  searxng-config:
+  searxng-cache:
+  deciderai-data:
+
+networks:
+  app-net:
+    driver: bridge

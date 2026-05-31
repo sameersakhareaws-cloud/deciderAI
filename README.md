@@ -70,7 +70,51 @@ deciderAI/
 4. **GET `/api/history`** — List all past sessions
 5. **GET `/api/session/:sessionId`** — Get full session details
 
-## Installation
+## Running
+
+### Option A: Docker (Recommended)
+
+The easiest way to run DeciderAI. Includes SearXNG — no separate setup needed.
+
+**Prerequisites:** Docker + Docker Compose
+
+```bash
+# 1. Clone
+git clone git@github.com:sameersakhareaws-cloud/deciderAI.git
+cd deciderAI
+
+# 2. Create .env file
+cp .env.example .env
+# Edit .env and add your OpenRouter API key
+
+# 3. Start everything
+docker-compose up -d
+
+# 4. App is running at http://localhost:3001
+#    SearXNG is at http://localhost:8080
+```
+
+**Docker services:**
+
+| Service | Port | Description |
+|---------|------|-------------|
+| deciderai | 3001 | Main app (API + frontend) |
+| searxng | 8080 | Search engine |
+
+Both share an internal Docker network (`app-net`) so DeciderAI reaches SearXNG at `http://searxng:8080`.
+
+**Common Docker commands:**
+```bash
+docker-compose logs -f deciderai    # View app logs
+docker-compose logs -f searxng     # View SearXNG logs
+docker-compose restart deciderai   # Restart app
+docker-compose down                # Stop everything
+docker-compose down -v             # Stop and remove volumes (wipes data)
+```
+
+### Option B: Manual (Development / PM2)
+
+**Prerequisites:** Node.js 22+, SearXNG running separately
 
 ```bash
 # Clone
@@ -78,22 +122,18 @@ git clone git@github.com:sameersakhareaws-cloud/deciderAI.git
 cd deciderAI
 
 # Backend
-cd backend
-npm install
+cd backend && npm install
 
 # Frontend
-cd ../frontend
-npm install
+cd ../frontend && npm install
 ```
 
-## Configuration
-
-Create a `config.json` at the project root:
+**Configuration** — Create a `config.json` at the project root:
 
 ```json
 {
   "openrouter": {
-    "apiKey": "sk-or-v1-...",
+    "apiKey": "***",
     "baseUrl": "https://openrouter.ai/api/v1",
     "model": "openrouter/owl-alpha",
     "referer": "http://localhost:3001"
@@ -110,10 +150,8 @@ Create a `config.json` at the project root:
 
 The config is **hot-reloaded** — no restart needed when you change it.
 
-## Running
-
 ```bash
-# Development
+# Development (hot-reload)
 cd backend && npm run dev      # tsx watch src/server.ts (port 3001)
 cd frontend && npm run dev     # Vite dev server (port 5173, proxy to 3001)
 
@@ -124,7 +162,7 @@ pm2 start ecosystem.config.js
 ./build.sh                     # npx vite build → frontend/dist/
 ```
 
-Production: Express serves both the API and the built frontend静态 files on port 3001.
+Production: Express serves both the API and the built frontend static files on port 3001.
 
 ## Database
 
