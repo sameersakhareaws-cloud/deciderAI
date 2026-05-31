@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Build output
+frontend/dist/
+backend/dist/
+
+# Database
+data/*.db
+data/*.db-shm
+data/*.db-wal
+
+# Config (contains secrets)
+config.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# TypeScript build info
+*.tsbuildinfo
+backend/tsconfig.tsbuildinfo
+
+# Environment files
+.env
+.env.local
