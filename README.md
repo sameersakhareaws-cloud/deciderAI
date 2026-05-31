@@ -8,48 +8,6 @@ AI-powered decision-making app. Tell it what you're choosing between, answer sma
 2. **Answer** — DeciderAI asks 5-7 targeted follow-up questions based on web research
 3. **Decide** — Get a personalized verdict with side-by-side comparison
 
-## Architecture
-
-```
-deciderAI/
-├── config.json              # Main config (API keys, model, port) — hot-reloaded
-├── backend/
-│   ├── src/
-│   │   ├── server.ts        # Express entry point
-│   │   ├── config.ts        # Config loader with chokidar hot-reload
-│   │   ├── routes/
-│   │   │   └── decision.ts  # API route handlers
-│   │   ├── services/
-│   │   │   ├── decision.ts  # Decision flow orchestrator
-│   │   │   ├── openrouter.ts # OpenRouter API client
-│   │   │   ├── searxng.ts   # SearXNG search client
-│   │   │   └── database.ts  # SQLite (better-sqlite3) persistence
-│   │   └── types/
-│   │       └── index.ts     # TypeScript interfaces
-│   ├── package.json
-│   └── tsconfig.json
-├── frontend/
-│   ├── src/
-│   │   ├── App.tsx          # Main app with view routing
-│   │   ├── components/
-│   │   │   ├── DecisionInput.tsx   # Google-style search input
-│   │   │   ├── QuestionCard.tsx    # Follow-up question display + answers
-│   │   │   ├── VerdictView.tsx     # Final verdict + comparison table
-│   │   │   ├── HistorySidebar.tsx  # Past decision sessions
-│   │   │   └── LoadingSpinner.tsx  # Loading animation
-│   │   ├── services/
-│   │   │   └── api.ts       # Backend API client
-│   │   └── types/
-│   │       └── index.ts
-│   ├── package.json
-│   ├── vite.config.ts
-│   ├── tailwind.config.js
-│   └── index.html
-├── ecosystem.config.js      # PM2 process config
-├── build.sh                 # Frontend build script
-└── start.sh                 # Startup script
-```
-
 ## Tech Stack
 
 | Layer | Tech |
@@ -60,80 +18,194 @@ deciderAI/
 | Database | SQLite via better-sqlite3 (WAL mode) |
 | LLM | OpenRouter API (`openrouter/owl-alpha`) |
 | Search | SearXNG (Docker container) |
-| Process | PM2 |
+| Process | PM2 (manual) / Docker Compose |
 
-## Decision Flow
+---
 
-1. **POST `/api/decision`** — User submits query → Options extracted (LLM + regex fallback) → SearXNG searches domain-specific queries → LLM generates contextual follow-up questions → Session saved to SQLite
-2. **POST `/api/answer`** — User submits answers → LLM generates verdict with personalized reasoning + comparison table → Verdict saved to session
-3. **GET `/api/verdict/:sessionId`** — Retrieve verdict
-4. **GET `/api/history`** — List all past sessions
-5. **GET `/api/session/:sessionId`** — Get full session details
+## Quick Start (Docker — Recommended)
 
-## Running
+The fastest way to get everything running. No need to install Node.js or SearXNG separately.
 
-### Option A: Docker (Recommended)
+### Prerequisites
 
-The easiest way to run DeciderAI. Includes SearXNG — no separate setup needed.
+- [Docker](https://docs.docker.com/engine/install/) (v20+)
+- [Docker Compose](https://docs.docker.com/compose/install/) (v2+)
+- An [OpenRouter API key](https://openrouter.ai/settings/keys) (free tier works)
 
-**Prerequisites:** Docker + Docker Compose
+### Step-by-Step
+
+```bash
+# 1. Clone the repo
+git clone git@github.com:sameersakhareaws-cloud/deciderAI.git
+cd deciderAI
+
+# 2. Create your .env file
+cp .env.example .env
+
+# 3. Edit .env — add your OpenRouter API key
+# (everything else has sensible defaults)
+nano .env
+
+# 4. Build and start both services
+docker-compose up -d --build
+
+# 5. Wait ~30 seconds for SearXNG to initialize, then open:
+#    App:      http://localhost:3001
+#    SearXNG:  http://localhost:8080
+```
+
+### Verifying It Works
+
+```bash
+# Check both containers are running
+docker-compose ps
+
+# Check app logs
+docker-compose logs -f deciderai
+
+# Check SearXNG logs
+docker-compose logs -f searxng
+
+# Test SearXNG is responding
+curl -s "http://localhost:8080/search?q=test&format=json" | head -5
+```
+
+### Stopping / Restarting
+
+```bash
+docker-compose stop           # Stop both services
+docker-compose start          # Start them again
+docker-compose restart deciderai   # Restart just the app
+docker-compose down           # Stop and remove containers
+docker-compose down -v        # Stop and remove containers + volumes (wipes all data)
+```
+
+### Docker Services
+
+| Service | Port | Description |
+|---------|------|-------------|
+| deciderai | 3001 | Main app (API + built frontend) |
+| searxng | 8080 | Search engine |
+
+Both share an internal Docker network (`app-net`). DeciderAI reaches SearXNG at `http://searxng:8080` — no host-port dependency.
+
+---
+
+## Manual Setup (Development / PM2)
+
+Use this if you want to run without Docker, or for active development.
+
+### Prerequisites
+
+- Node.js 22+
+- npm 10+
+- SearXNG running somewhere accessible (see below)
+
+### Installing SearXNG Separately
+
+If you don't use Docker Compose, run SearXNG yourself:
+
+```bash
+docker run -d \
+  --name searxng \
+  -p 8080:8080 \
+  -v searxng-config:/etc/searxng \
+  -v searxng-cache:/var/cache/searxng \
+  --restart unless-stopped \
+  ghcr.io/searxng/searxng:latest
+```
+
+### Step-by-Step
 
 ```bash
 # 1. Clone
 git clone git@github.com:sameersakhareaws-cloud/deciderAI.git
 cd deciderAI
 
-# 2. Create .env file
-cp .env.example .env
-# Edit .env and add your OpenRouter API key
+# 2. Install backend dependencies
+cd backend
+npm install
+cd ..
 
-# 3. Start everything
-docker-compose up -d
+# 3. Install frontend dependencies
+cd frontend
+npm install
+cd ..
 
-# 4. App is running at http://localhost:3001
-#    SearXNG is at http://localhost:8080
+# 4. Create config.json at project root
+cat > config.json <<'EOF'
+{
+  "openrouter": {
+    "apiKey": "YOUR_OPENROUTER_API_KEY",
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "model": "openrouter/owl-alpha",
+    "referer": "http://localhost:3001"
+  },
+  "searxng": {
+    "url": "http://localhost:8080",
+    "format": "json"
+  },
+  "server": {
+    "port": 3001
+  }
+}
+EOF
+
+# 5. Build the frontend
+cd frontend
+npx vite build
+cd ..
+
+# 6. Start the backend (development with hot-reload)
+cd backend
+npm run dev
 ```
 
-**Docker services:**
+The app is now running at `http://localhost:3001`. Express serves both the API and the built frontend.
 
-| Service | Port | Description |
-|---------|------|-------------|
-| deciderai | 3001 | Main app (API + frontend) |
-| searxng | 8080 | Search engine |
+### Production (PM2)
 
-Both share an internal Docker network (`app-net`) so DeciderAI reaches SearXNG at `http://searxng:8080`.
-
-**Common Docker commands:**
 ```bash
-docker-compose logs -f deciderai    # View app logs
-docker-compose logs -f searxng     # View SearXNG logs
-docker-compose restart deciderai   # Restart app
-docker-compose down                # Stop everything
-docker-compose down -v             # Stop and remove volumes (wipes data)
+# Install PM2 globally if you haven't
+npm install -g pm2
+
+# Start with PM2
+pm2 start ecosystem.config.js
+
+# Useful PM2 commands
+pm2 status                   # Check status
+pm2 logs deciderai           # View logs
+pm2 restart deciderai        # Restart
+pm2 stop deciderai           # Stop
+pm2 delete deciderai         # Remove from PM2
 ```
 
-### Option B: Manual (Development / PM2)
+### Development Mode (Frontend Hot-Reload)
 
-**Prerequisites:** Node.js 22+, SearXNG running separately
+For frontend development with live reload, run the frontend separately:
 
 ```bash
-# Clone
-git clone git@github.com:sameersakhareaws-cloud/deciderAI.git
-cd deciderAI
+# Terminal 1: Backend
+cd backend && npm run dev    # port 3001
 
-# Backend
-cd backend && npm install
-
-# Frontend
-cd ../frontend && npm install
+# Terminal 2: Frontend
+cd frontend && npm run dev   # port 5173, proxies /api to 3001
 ```
 
-**Configuration** — Create a `config.json` at the project root:
+Then open `http://localhost:5173`. The Vite dev server proxies API calls to the backend.
+
+---
+
+## Configuration
+
+### config.json (Manual Setup)
+
+Created at the project root. The config is **hot-reloaded** — changes take effect without restart.
 
 ```json
 {
   "openrouter": {
-    "apiKey": "***",
+    "apiKey": "sk-or-...",
     "baseUrl": "https://openrouter.ai/api/v1",
     "model": "openrouter/owl-alpha",
     "referer": "http://localhost:3001"
@@ -148,38 +220,146 @@ cd ../frontend && npm install
 }
 ```
 
-The config is **hot-reloaded** — no restart needed when you change it.
+### Environment Variables (Docker Setup)
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `OPENROUTER_API_KEY` | **Yes** | — | OpenRouter API key |
+| `SEARXNG_SECRET` | No | auto-generated | SearXNG secret key |
+| `SEARXNG_URL` | No | `http://searxng:8080` | SearXNG URL inside Docker network |
+
+---
+
+## API Reference
+
+| Method | Endpoint | Body | Description |
+|--------|----------|------|-------------|
+| POST | `/api/decision` | `{ query: string }` | Start new decision session, returns questions |
+| POST | `/api/answer` | `{ sessionId, answers: [{questionId, question, answer}] }` | Submit answers, triggers verdict |
+| GET | `/api/verdict/:sessionId` | — | Get final verdict |
+| GET | `/api/session/:sessionId` | — | Get full session (query, answers, verdict) |
+| GET | `/api/history` | — | List all past sessions |
+
+### Example: Full Decision Flow
 
 ```bash
-# Development (hot-reload)
-cd backend && npm run dev      # tsx watch src/server.ts (port 3001)
-cd frontend && npm run dev     # Vite dev server (port 5173, proxy to 3001)
+# Step 1: Create a decision
+curl -X POST http://localhost:3001/api/decision \
+  -H "Content-Type: application/json" \
+  -d '{"query": "iPhone 15 vs Samsung Galaxy S24"}'
 
-# Production (PM2)
-pm2 start ecosystem.config.js
+# Response: { "sessionId": "...", "options": ["iPhone 15","Samsung Galaxy S24"], "questions": [...] }
 
-# Build frontend only
-./build.sh                     # npx vite build → frontend/dist/
+# Step 2: Submit answers (use sessionId from step 1)
+curl -X POST http://localhost:3001/api/answer \
+  -H "Content-Type: application/json" \
+  -d '{
+    "sessionId": "YOUR_SESSION_ID",
+    "answers": [
+      {"questionId": "q1", "question": "...", "answer": "I care about camera quality"},
+      {"questionId": "q2", "question": "...", "answer": "Budget is not a concern"}
+    ]
+  }'
+
+# Step 3: Get verdict
+curl http://localhost:3001/api/verdict/YOUR_SESSION_ID
 ```
 
-Production: Express serves both the API and the built frontend static files on port 3001.
+---
+
+## Decision Flow (How It Works Under the Hood)
+
+1. **POST `/api/decision`** — User submits query → LLM extracts the two options (with regex fallback) → SearXNG runs 3 domain-specific searches → LLM generates 5-7 contextual follow-up questions → Session saved to SQLite
+2. **POST `/api/answer`** — User submits answers → LLM generates verdict with personalized reasoning + side-by-side comparison table → Verdict saved to session
+3. **GET `/api/verdict/:sessionId`** — Retrieve the completed verdict
+
+---
 
 ## Database
 
-SQLite at `data/deciderai.db`. Sessions table stores query, options, questions, answers, search results, verdict, and status. WAL mode enabled.
+SQLite at `data/deciderai.db`. Stores sessions with query, options, questions, answers, search results, verdict, and status. WAL mode enabled.
 
-The database file is not committed to the repo — it's created automatically on first run.
+The database file is **not committed** — it's created automatically on first run. In Docker, it persists in the `deciderai-data` volume.
+
+---
+
+## Project Structure
+
+```
+deciderAI/
+├── config.json              # Main config (manual setup only)
+├── .env                     # Environment variables (Docker setup only)
+├── .env.example             # Template for .env
+├── docker-compose.yml       # Docker orchestration (SearXNG + DeciderAI)
+├── Dockerfile               # DeciderAI container image
+├── docker-entrypoint.sh     # Runtime config generation
+├── ecosystem.config.js      # PM2 process config
+├── build.sh                 # Frontend build script
+├── start.sh                 # Startup script (manual)
+├── backend/
+│   ├── src/
+│   │   ├── server.ts        # Express entry point
+│   │   ├── config.ts        # Config loader with chokidar hot-reload
+│   │   ├── routes/
+│   │   │   └── decision.ts  # API route handlers
+│   │   ├── services/
+│   │   │   ├── decision.ts  # Decision flow orchestrator
+│   │   │   ├── openrouter.ts # OpenRouter API client
+│   │   │   ├── searxng.ts   # SearXNG search client
+│   │   │   └── database.ts  # SQLite persistence
+│   │   └── types/
+│   │       └── index.ts     # TypeScript interfaces
+│   ├── package.json
+│   └── tsconfig.json
+├── frontend/
+│   ├── src/
+│   │   ├── App.tsx          # Main app with view routing
+│   │   ├── components/
+│   │   │   ├── DecisionInput.tsx   # Google-style search input
+│   │   │   ├── QuestionCard.tsx    # Follow-up questions + answers
+│   │   │   ├── VerdictView.tsx     # Final verdict + comparison table
+│   │   │   ├── HistorySidebar.tsx  # Past decision sessions
+│   │   │   └── LoadingSpinner.tsx  # Loading animation
+│   │   ├── services/
+│   │   │   └── api.ts       # Backend API client
+│   │   └── types/
+│   │       └── index.ts
+│   ├── package.json
+│   ├── vite.config.ts
+│   ├── tailwind.config.js
+│   └── index.html
+└── data/
+    └── deciderai.db         # SQLite database (auto-created)
+```
+
+---
+
+## Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| `docker-compose up` fails to build | Ensure Docker is running: `docker info` |
+| SearXNG not responding | Wait 30s after startup, then check: `docker-compose logs searxng` |
+| OpenRouter API errors | Verify your API key in `.env` or `config.json` |
+| Port 3001 already in use | Change the port in `docker-compose.yml` and `config.json` |
+| Port 8080 already in use | Change the SearXNG port mapping in `docker-compose.yml` |
+| Frontend shows blank page | Ensure frontend was built: `cd frontend && npx vite build` |
+| `better-sqlite3` build errors in Docker | The Dockerfile uses `node:22-alpine` which includes build tools |
+| Config changes not reflected | Config is hot-reloaded — wait a few seconds. For Docker, restart the container. |
+
+---
 
 ## Key Design Decisions
 
-- **tsx** for production (no backend build step needed — runs TypeScript directly)
-- **esbuild-compatible** backend (handles `.ts` extensions in imports)
+- **tsx** for production (no backend build step — runs TypeScript directly)
 - **POST method** for SearXNG (required for JSON format response)
 - **`process.cwd()`** for path resolution (tsx CJS doesn't set `__dirname` per-file)
 - **LLM option extraction first** — regex fallback if LLM call fails
 - **Domain-aware search** — detects decision domain (smartphones, laptops, career, etc.) and builds targeted search queries
 - **3 SearXNG queries per decision** — merged and deduplicated (max 10 results)
-- **LLM model**: `openrouter/owl-alpha` (same model as Jarvis/OpenClaw)
+- **LLM model**: `openrouter/owl-alpha`
+
+---
 
 ## License
 
